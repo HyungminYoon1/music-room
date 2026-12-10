@@ -104,18 +104,14 @@
           ><button id="browse-instruments">악기 찾아보기 · 미리듣기</button>
           <p id="instrument-info"></p>
           <div class="mix-controls">
-            <label
-              >음량 <output id="volume-read"></output
-              ><input
-                id="volume"
-                type="range"
-                min="0"
-                max="1"
-                step=".01" /></label
-            ><label
-              >좌우 <output id="pan-read"></output
-              ><input id="pan" type="range" min="-1" max="1" step=".01"
-            /></label>
+            <div class="range-setting">
+              <label for="volume">음량</label><output id="volume-read" for="volume"></output>
+              <input id="volume" type="range" min="0" max="1" step=".01" />
+            </div>
+            <div class="range-setting">
+              <label for="pan">좌우</label><output id="pan-read" for="pan"></output>
+              <input id="pan" type="range" min="-1" max="1" step=".01" />
+            </div>
           </div>
           <button id="remove-track" class="danger">트랙 삭제</button>
         </details>

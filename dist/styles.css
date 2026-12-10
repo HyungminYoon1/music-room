@@ -402,7 +402,8 @@ main {
   margin-bottom: 12px;
   color: #d8e7df;
 }
-.track-settings label {
+.track-settings label,
+.mix-controls .range-setting {
   font-size: 10px;
   display: block;
   color: var(--muted);
@@ -416,6 +417,11 @@ main {
 }
 .track-settings button {
   font-size: 10px;
+}
+.track-settings .range-setting label {
+  display: inline;
+  width: auto;
+  margin: 0;
 }
 .track-settings output {
   float: right;
@@ -1262,7 +1268,8 @@ dialog > p {
   .track-settings[open] {
     display: block;
   }
-  .track-settings label {
+  .track-settings label,
+  .mix-controls .range-setting {
     display: inline-block;
     width: calc(50% - 5px);
     margin-right: 5px;
@@ -1272,6 +1279,7 @@ dialog > p {
     font-size: 11px;
   }
   .mix-controls {
+    display: flex;
     margin: 8px 0;
   }
   .track-settings summary {
