@@ -473,8 +473,11 @@ for (const [id, key] of [
 function quant(t) {
   return Math.round(t / snap) * snap;
 }
+function canStartGesture(e) {
+  return e.button === 0 && e.isPrimary && !drag && !blankDrag && !velocityGesture;
+}
 function beginDrag(e) {
-  if (e.button !== 0) return;
+  if (!canStartGesture(e)) return;
   importGeneration++;
   e.preventDefault();
   e.stopPropagation();
@@ -497,6 +500,7 @@ function beginDrag(e) {
   if (!selection.has(id)) selection = new Set([id]);
   const rect = e.currentTarget.getBoundingClientRect();
   drag = {
+    pointerId: e.pointerId,
     id,
     resize: e.clientX > rect.right - 8,
     x: e.clientX,
@@ -507,15 +511,16 @@ function beginDrag(e) {
   };
   e.currentTarget.setPointerCapture(e.pointerId);
   e.currentTarget.onpointermove = moveDrag;
-  e.currentTarget.onpointerup = endDrag;
-  e.currentTarget.onpointercancel = () => endDrag(true);
-  e.currentTarget.onlostpointercapture = () => {
-    if (drag) endDrag(true);
-  };
+  e.currentTarget.onpointerup = finishDrag;
+  e.currentTarget.onpointercancel = finishDrag;
+  e.currentTarget.onlostpointercapture = finishDrag;
   inspect();
 }
+function finishDrag(e) {
+  if (drag?.pointerId === e.pointerId) endDrag(e.type !== "pointerup");
+}
 function moveDrag(e) {
-  if (!drag) return;
+  if (drag?.pointerId !== e.pointerId) return;
   const dt = quant(((e.clientX - drag.x) / px) * PPQ),
     dp =
       track().instrument === "orchestral-kit"
@@ -564,7 +569,7 @@ function endDrag(cancel = false) {
   render();
 }
 $("grid").addEventListener("pointerdown", (e) => {
-  if (e.button !== 0 || e.target !== $("grid")) return;
+  if (!canStartGesture(e) || e.target !== $("grid")) return;
   if (editTool === "erase") return;
   importGeneration++;
   audio.stop();
@@ -582,6 +587,7 @@ $("grid").addEventListener("pointerdown", (e) => {
     editTool === "draw" ? "note ghost" : "marquee",
   );
   blankDrag = {
+    pointerId: e.pointerId,
     x: e.clientX - rect.left,
     y: e.clientY - rect.top,
     start,
@@ -1190,11 +1196,12 @@ function renderVelocity() {
     el.setAttribute("aria-label", noteLabel(n.pitch) + " 세기 " + n.velocity);
     el.title = noteLabel(n.pitch) + " · " + n.velocity;
     el.onpointerdown = (e) => {
-      if (e.button !== 0) return;
+      if (!canStartGesture(e)) return;
       e.preventDefault();
       importGeneration++;
       audio.stop();
       velocityGesture = {
+        pointerId: e.pointerId,
         id: n.id,
         before: clone(p),
         el,
@@ -1206,7 +1213,7 @@ function renderVelocity() {
       inspect();
     };
     el.onpointermove = (e) => {
-      if (!velocityGesture || velocityGesture.el !== el) return;
+      if (velocityGesture?.pointerId !== e.pointerId || velocityGesture.el !== el) return;
       n.velocity = Math.max(
         1,
         Math.min(
@@ -1220,9 +1227,9 @@ function renderVelocity() {
       el.style.height = (n.velocity / 127) * 60 + "px";
       inspect();
     };
-    el.onpointerup = () => endVelocity(false);
-    el.onpointercancel = () => endVelocity(true);
-    el.onlostpointercapture = () => endVelocity(true);
+    el.onpointerup = finishVelocity;
+    el.onpointercancel = finishVelocity;
+    el.onlostpointercapture = finishVelocity;
     el.onkeydown = (e) => {
       if (["ArrowUp", "ArrowDown"].includes(e.key)) {
         e.preventDefault();
@@ -1243,6 +1250,9 @@ function renderVelocity() {
       .find((el) => el.dataset.id === focusId)
       ?.focus({ preventScroll: true });
 }
+function finishVelocity(e) {
+  if (velocityGesture?.pointerId === e.pointerId) endVelocity(e.type !== "pointerup");
+}
 function endVelocity(cancel) {
   if (!velocityGesture) return;
   const d = velocityGesture;
@@ -1255,8 +1265,11 @@ function endVelocity(cancel) {
   }
   render();
 }
+function finishBlank(e) {
+  if (blankDrag?.pointerId === e.pointerId) endBlank(e.type !== "pointerup");
+}
 function moveBlank(e) {
-  if (!blankDrag) return;
+  if (blankDrag?.pointerId !== e.pointerId) return;
   const d = blankDrag,
     r = $("grid").getBoundingClientRect(),
     x = Math.max(0, Math.min(r.width, e.clientX - r.left)),
@@ -1582,9 +1595,9 @@ function initializeControls() {
       renderRoll();
     };
   $("grid").addEventListener("pointermove", moveBlank);
-  $("grid").addEventListener("pointerup", () => endBlank(false));
-  $("grid").addEventListener("pointercancel", () => endBlank(true));
-  $("grid").addEventListener("lostpointercapture", () => endBlank(true));
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    $("grid").addEventListener(type, finishBlank);
+  }
   $("roll-scroll").addEventListener(
     "scroll",
     () => ($("velocity-scroll").scrollLeft = $("roll-scroll").scrollLeft),

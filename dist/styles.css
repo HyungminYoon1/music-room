@@ -1493,3 +1493,6 @@ dialog > p {
     display: none;
   }
 }
+
+.lab-return { display: inline-flex; align-items: center; min-height: 44px; font: 600 12px/1.4 system-ui, sans-serif; letter-spacing: normal; color: #c9e4d2; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 1401px) { footer .lab-return { display: none; } }
