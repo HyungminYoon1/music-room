@@ -75,14 +75,22 @@ let importGeneration = 0,
 document.addEventListener("input", (e) => {
   if (!e.target.closest("#midi-dialog")) importGeneration++;
 });
+let savedSnapshot;
 try {
   const raw = localStorage.getItem(KEY);
+  savedSnapshot = raw;
   if (raw) p = parseProject(raw);
 } catch {
   blocked = true;
-  status(
-    "기존 저장 내용을 읽지 못했습니다. 파일을 열거나 새 곡을 만들기 전까지 보존합니다.",
-  );
+  if (savedSnapshot === undefined) {
+    $("save-state").textContent = "저장 불가 · 파일로 저장";
+    status("이 탭에서만 작업할 수 있습니다. 저장 권한을 확인하거나 프로젝트 파일로 저장하세요.");
+  } else {
+    $("save-state").textContent = "기존 저장 보존 중";
+    status(
+      "기존 저장 내용을 읽지 못했습니다. 파일을 열거나 새 곡을 만들기 전까지 보존합니다.",
+    );
+  }
 }
 trackId = p.tracks[0].id;
 const track = () => p.tracks.find((t) => t.id === trackId) || p.tracks[0],
@@ -113,15 +121,24 @@ const colors = [
 function save() {
   dirty = true;
   if (blocked) {
+    if (savedSnapshot === undefined) {
+      $("save-state").textContent = "저장 불가 · 파일로 저장";
+      return;
+    }
     $("save-state").textContent = "기존 저장 보존 중";
     return;
   }
   try {
     const raw = JSON.stringify(validate(p));
     if (new TextEncoder().encode(raw).byteLength > 1900000) throw Error();
+    if (localStorage.getItem(KEY) !== savedSnapshot) {
+      showConflict();
+      return;
+    }
     localStorage.setItem(KEY, raw);
     if (localStorage.getItem(KEY) !== raw) throw Error();
     $("save-state").textContent = "자동 저장됨";
+    savedSnapshot = raw;
     dirty = false;
   } catch {
     $("save-state").textContent = "파일 저장 필요";
@@ -304,6 +321,21 @@ function render() {
   inspect();
   if (!$("score-view").hidden) showScore();
 }
+let lastKey;
+$("keys").addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+  const key = event.target;
+  const next = {
+    ArrowUp: key.previousElementSibling,
+    ArrowDown: key.nextElementSibling,
+    Home: $("keys").firstElementChild,
+    End: $("keys").lastElementChild,
+  };
+  if (!Object.hasOwn(next, event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  next[event.key]?.focus();
+});
 function renderRoll() {
   const focused = document.activeElement;
   const focusId = focused?.classList.contains("note")
@@ -319,7 +351,9 @@ function renderRoll() {
     colors[p.tracks.indexOf(track()) % colors.length],
   );
   $("keys").replaceChildren();
-  for (const i of rowPitches()) {
+  const pitches = rowPitches();
+  if (!pitches.includes(lastKey)) lastKey = pitches[0];
+  for (const i of pitches) {
     const e = make(
       "button",
       track().instrument === "orchestral-kit"
@@ -333,6 +367,13 @@ function renderRoll() {
         (track().instrument === "orchestral-kit" ? " drum" : ""),
     );
     e.setAttribute("aria-label", noteLabel(i) + " 들어보기");
+    e.tabIndex = i === lastKey ? 0 : -1;
+    e.onfocus = () => {
+      const previous = $("keys").querySelector('[tabindex="0"]');
+      if (previous) previous.tabIndex = -1;
+      e.tabIndex = 0;
+      lastKey = i;
+    };
     e.onclick = () => audio.preview(track(), i).catch((e) => status(e.message));
     $("keys").append(e);
   }
@@ -806,7 +847,41 @@ $("save").onclick = () => {
   );
   status("프로젝트 파일 저장을 요청했습니다.");
 };
+function showConflict() {
+  blocked = true;
+  $("open-latest").hidden = false;
+  $("save-state").textContent = "자동 저장 중단";
+  status("다른 탭에서 기록이 바뀌었습니다. 현재 작업은 ‘프로젝트 저장’으로 보관하고 ‘최신본 열기’를 누르세요.");
+}
+$("open-latest").onclick = () => {
+  // The existing beforeunload handler guards edits made since the last save.
+  location.reload();
+};
+function allowReplacement() {
+  let latest;
+  try { latest = localStorage.getItem(KEY); }
+  catch { return true; } // Editing remains available without device storage.
+  if (latest === savedSnapshot) return true;
+  showConflict();
+  let title = "저장된 작품";
+  try {
+    if (latest) title = parseProject(latest).title;
+  } catch { /* Never replace an unreadable file without confirmation. */ }
+  const question = latest === null
+    ? "다른 탭에서 기록을 지웠습니다. 이 기기에 새로 저장할까요?"
+    : "다른 탭에서 저장한 ‘" + title + "’을 교체할까요? 취소하면 최신 저장본을 유지합니다.";
+  if (!confirm(question)) return false;
+  try {
+    if (localStorage.getItem(KEY) !== latest) {
+      status("확인 중 저장본이 다시 바뀌어 교체를 중단했습니다.");
+      return false;
+    }
+    savedSnapshot = latest;
+    return true;
+  } catch { return false; }
+}
 function replace(q) {
+  if (!allowReplacement()) return false;
   importGeneration++;
   audio.stop();
   p = validate(q);
@@ -815,6 +890,7 @@ function replace(q) {
   history.back = [];
   history.forward = [];
   blocked = false;
+  $("open-latest").hidden = true;
   playTick = 0;
   pages = [];
   $("loop-start").value = 1;
@@ -823,6 +899,7 @@ function replace(q) {
   render();
   fitNotes();
   if (!$("score-view").hidden) showScore();
+  return true;
 }
 $("new").onclick = () => {
   if (confirm("새 곡을 시작할까요? 현재 곡은 파일로 저장해 두세요."))
@@ -960,7 +1037,7 @@ $("midi-confirm").onclick = () => {
       )
     )
       return;
-    replace(q);
+    if (!replace(q)) return;
     $("midi-dialog").close();
     status(
       "MIDI를 가져왔습니다. 악기와 음표를 편집한 뒤 MIDI 또는 프로젝트로 저장하세요.",
@@ -1125,11 +1202,8 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 window.addEventListener("storage", (e) => {
-  if (e.key === KEY) {
-    blocked = true;
-    status(
-      "다른 탭에서 곡이 변경되었습니다. 현재 편집 내용은 파일로 저장하세요.",
-    );
+  if ((e.key === KEY || e.key === null) && e.newValue !== savedSnapshot) {
+    showConflict();
   }
 });
 function fitNotes() {
