@@ -1146,7 +1146,7 @@ dialog > p {
   }
   .file-actions button,
   .file-open {
-    flex: 1;
+    flex: 1 0 max-content;
     text-align: center;
   }
   .transport {
@@ -1187,6 +1187,17 @@ dialog > p {
   }
 }
 @media (max-width: 560px) {
+  .switches button {
+    min-width: 36px;
+    min-height: 34px;
+  }
+  .file-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .file-actions #save {
+    grid-column: 1 / -1;
+  }
   :root {
     --key: 66px;
   }

@@ -848,7 +848,13 @@ $("open").onchange = async () => {
     const q = parseProject(raw);
     if (confirm("현재 곡을 불러온 파일로 바꿀까요?")) replace(q);
   } catch (e) {
-    if (token === importGeneration) status(e.message);
+    if (token !== importGeneration) return;
+    const reason = f.size > 2000000
+      ? "2MB 이하의 프로젝트 파일을 선택하세요."
+      : e.message === "지원하지 않는 프로젝트 버전입니다."
+        ? e.message
+        : "프로젝트 파일을 읽을 수 없습니다. JSON 형식을 확인하세요.";
+    status(reason + " 기존 작업은 유지됩니다.");
   }
 };
 $("midi-open").onchange = async () => {

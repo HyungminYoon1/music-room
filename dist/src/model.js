@@ -163,7 +163,10 @@ export function parseProject(raw) {
     new TextEncoder().encode(raw).byteLength > 2000000
   )
     throw Error("프로젝트 파일은 2MB 이내입니다.");
-  return validate(JSON.parse(raw));
+  const data = JSON.parse(raw);
+  if (data?.version !== undefined && ![1, 2].includes(data.version))
+    throw new RangeError("지원하지 않는 프로젝트 버전입니다.");
+  return validate(data);
 }
 export function emptyProject() {
   return {
