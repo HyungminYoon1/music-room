@@ -780,6 +780,14 @@ titleInput.addEventListener("compositionend", () => { composingTitle = false; qu
 titleInput.addEventListener("input", queueTitle);
 titleInput.addEventListener("change", commitTitle);
 titleInput.addEventListener("blur", commitTitle);
+titleInput.addEventListener("keydown", event => {
+  if (event.isComposing || composingTitle || event.keyCode === 229 || event.altKey || event.shiftKey) return;
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+  event.preventDefault();
+  if (event.repeat) return;
+  commitTitle();
+  $("save").click();
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && titleInput.value.trim()) commitTitle();
 });

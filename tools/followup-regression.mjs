@@ -45,4 +45,30 @@ export const checks = {
     assert.ok(await mute.evaluate(el => el === document.activeElement));
     assert.equal(await mute.getAttribute("aria-pressed"), "true");
   },
+  async F11(page) {
+    const field = page.locator("#title");
+    await field.fill("작품 제목 확인");
+    const prevented = await field.evaluate(el => {
+      const key = new KeyboardEvent("keydown",{bubbles:true,cancelable:true,key:"s",ctrlKey:true,isComposing:true});
+      return !el.dispatchEvent(key);
+    });
+    assert.equal(prevented,false);
+    const files = [];
+    page.on("download", d => files.push(d));
+    await field.evaluate(el => window.addEventListener("keydown", e => {
+      if (e.key.toLowerCase()==="s") el.dataset.handled=String(e.defaultPrevented);
+    }));
+    const received = page.waitForEvent("download",{timeout:12000}).catch(()=>null);
+    await field.press("Control+s");
+    assert.equal(await field.getAttribute("data-handled"),"true","handle Ctrl+S while typing the title");
+    const file = await received;
+    assert.ok(file);
+    const {readFile}=await import("node:fs/promises");
+    const raw=await readFile(await file.path(),"utf8");
+    assert.equal(JSON.parse(raw).title,"작품 제목 확인");
+    assert.equal(files.length,1);
+    assert.ok(await field.evaluate(el => document.activeElement===el));
+    assert.equal(await field.evaluate(el => !el.dispatchEvent(new KeyboardEvent("keydown",
+      {bubbles:true,cancelable:true,key:"z",ctrlKey:true}))),false);
+  },
 };
