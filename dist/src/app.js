@@ -182,7 +182,7 @@ function render() {
   selection = new Set(
     [...selection].filter((id) => track().notes.some((n) => n.id === id)),
   );
-  $("title").value = p.title;
+  if (titleOwner !== p) $("title").value = p.title;
   $("tempo").value = Number(p.tempo.toFixed(6));
   $("tempo").min = p.version === 2 ? 4 : 40;
   $("tempo").max = p.version === 2 ? 1000 : 240;
@@ -264,6 +264,9 @@ function render() {
       " · 페달·컨트롤·벤드: MIDI 저장에만 반영";
   $("add-chord").disabled = isPercussion(t.instrument);
   $("remove-track").disabled = p.tracks.length === 1;
+  const focused = document.activeElement;
+  const focusedTrack = focused?.closest(".track-card")?.dataset.track;
+  const focusedSwitch = focused?.dataset.control;
   $("track-list").replaceChildren();
   p.tracks.forEach((t, i) => {
     const c = make(
@@ -272,6 +275,7 @@ function render() {
       "track-card" + (t.id === trackId ? " active" : ""),
     );
     c.tabIndex = 0;
+    c.dataset.track = t.id;
     c.setAttribute("role", "button");
     c.setAttribute("aria-label", t.name + " 트랙 선택");
     c.setAttribute("aria-pressed", String(t.id === trackId));
@@ -289,6 +293,7 @@ function render() {
       ["solo", "S"],
     ]) {
       const b = make("button", label);
+      b.dataset.control = k;
       b.setAttribute("aria-pressed", t[k]);
       b.setAttribute(
         "aria-label",
@@ -315,6 +320,10 @@ function render() {
       }
     };
     $("track-list").append(c);
+    if (focusedTrack === c.dataset.track) {
+      const target = focusedSwitch ? [...s.children].find(el => el.dataset.control === focusedSwitch) : c;
+      target?.focus({ preventScroll: true });
+    }
   });
   renderRoll();
   renderArrangement();
@@ -739,7 +748,41 @@ $("redo").onclick = () => {
   save();
   render();
 };
-field("title", (v) => (p.title = v));
+// Coalesce title edits into a single history entry. Never commit a partial IME syllable.
+const titleInput = $("title");
+let titleTimer, composingTitle = false, titleOwner = null;
+function commitTitle() {
+  clearTimeout(titleTimer);
+  if (composingTitle || !titleOwner) return;
+  const owner = titleOwner;
+  titleOwner = null;
+  if (owner !== p) return;
+  const value = titleInput.value;
+  if (!value.trim()) {
+    titleInput.value = owner.title;
+    $("save-state").textContent = "기존 제목 유지";
+    return;
+  }
+  if (value === owner.title) {
+    $("save-state").textContent = "제목 변경 없음";
+    return;
+  }
+  change(() => (owner.title = value));
+}
+function queueTitle() {
+  clearTimeout(titleTimer);
+  titleOwner = p;
+  $("save-state").textContent = "제목 편집 중…";
+  if (!composingTitle && titleInput.value.trim()) titleTimer = setTimeout(commitTitle, 320);
+}
+titleInput.addEventListener("compositionstart", () => { composingTitle = true; queueTitle(); });
+titleInput.addEventListener("compositionend", () => { composingTitle = false; queueTitle(); });
+titleInput.addEventListener("input", queueTitle);
+titleInput.addEventListener("change", commitTitle);
+titleInput.addEventListener("blur", commitTitle);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && titleInput.value.trim()) commitTitle();
+});
 field("tempo", (v) => setInitialTempo(p, Number(v)));
 field("meter", (v) => setInitialMeter(p, v.split("/").map(Number)));
 field("bars", (v) => (p.bars = Number(v)));
@@ -1196,7 +1239,7 @@ window.addEventListener("blur", () => {
   endVelocity(true);
 });
 window.addEventListener("beforeunload", (e) => {
-  if (dirty) {
+  if (dirty || titleOwner) {
     e.preventDefault();
     e.returnValue = "";
   }
