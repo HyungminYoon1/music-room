@@ -191,7 +191,7 @@ function render() {
     [...selection].filter((id) => track().notes.some((n) => n.id === id)),
   );
   if (titleOwner !== p) $("title").value = p.title;
-  $("tempo").value = Number(p.tempo.toFixed(6));
+  if (tempoOwner !== p) tempoInput.value = Number(p.tempo.toFixed(6));
   $("tempo").min = p.version === 2 ? 4 : 40;
   $("tempo").max = p.version === 2 ? 1000 : 240;
   $("tempo").step = p.version === 2 ? "any" : "1";
@@ -800,7 +800,35 @@ titleInput.addEventListener("keydown", event => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && titleInput.value.trim()) commitTitle();
 });
-field("tempo", (v) => setInitialTempo(p, Number(v)));
+const tempoInput = $("tempo");
+let tempoOwner = null;
+tempoInput.addEventListener("input", () => {
+  tempoOwner = p;
+  $("save-state").textContent = "BPM 편집 중…";
+});
+function commitTempo() {
+  if (!tempoOwner) return true;
+  const bpm = tempoInput.valueAsNumber;
+  if (tempoOwner !== p || !Number.isFinite(bpm) || !tempoInput.validity.valid) {
+    $("save-state").textContent = "BPM 범위를 확인하세요.";
+    return false;
+  }
+  tempoOwner = null;
+  return change(() => setInitialTempo(p, bpm));
+}
+tempoInput.addEventListener("change", commitTempo);
+tempoInput.addEventListener("blur", () => {
+  if (commitTempo()) return;
+  tempoOwner = null;
+  tempoInput.value = Number(p.tempo.toFixed(6));
+  $("save-state").textContent = "입력 범위를 벗어나 기존 BPM을 유지했습니다.";
+});
+tempoInput.addEventListener("keydown", event => {
+  if (event.isComposing || event.keyCode === 229 || event.altKey || event.shiftKey) return;
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+  event.preventDefault();
+  if (!event.repeat) $("save").click();
+});
 field("meter", (v) => setInitialMeter(p, v.split("/").map(Number)));
 field("bars", (v) => (p.bars = Number(v)));
 const nameInput = $("track-name");
@@ -934,6 +962,7 @@ function download(data, type, name) {
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 }
 $("save").onclick = () => {
+  if (!commitTempo()) return;
   download(
     JSON.stringify(validate(p), null, 2),
     "application/json",
@@ -1290,7 +1319,7 @@ window.addEventListener("blur", () => {
   endVelocity(true);
 });
 window.addEventListener("beforeunload", (e) => {
-  if (dirty || titleOwner || pendingName) {
+  if (dirty || titleOwner || pendingName || tempoOwner) {
     e.preventDefault();
     e.returnValue = "";
   }

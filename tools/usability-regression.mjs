@@ -1,5 +1,6 @@
 // Run each check on a freshly loaded app in an isolated Playwright context.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 export const checks = {
   async H12(page) {
@@ -20,5 +21,35 @@ export const checks = {
     assert(await visible(), "Solo control clipped after Tab");
     await page.keyboard.press("Space");
     assert(await visible(), "Solo control clipped after activation");
+  },
+  async I02(page) {
+    await page.fill("#title", "저장 테스트");
+    await page.locator("#title").press("Tab");
+    const value = doc => doc.tempo;
+    const field = page.locator("#tempo");
+    const expected = 137;
+    const downloads = [];
+    page.on("download", d => downloads.push(d));
+    const read = async action => {
+      const [file] = await Promise.all([page.waitForEvent("download"), action()]);
+      return value(JSON.parse(await readFile(await file.path(), "utf8")));
+    };
+    await page.waitForFunction(() => document.querySelector("#save-state").textContent.includes("저장됨"));
+    await field.fill(String(expected));
+    assert.doesNotMatch(await page.innerText("#save-state"), /저장됨/);
+    assert(await page.evaluate(() => !dispatchEvent(new Event("beforeunload",{cancelable:true}))));
+    await field.dispatchEvent("keydown", {key:"s",ctrlKey:true,isComposing:true});
+    await field.fill("9999");
+    await field.press("Control+s");
+    assert.equal(await field.inputValue(), "9999");
+    assert.doesNotMatch(await page.innerText("#save-state"), /저장됨/);
+    await field.fill(String(expected));
+    for (const key of ["Control+s", "Meta+s"]) {
+      assert.equal(await read(() => field.press(key)), expected);
+    }
+    assert.equal(downloads.length, 2);
+    await page.waitForFunction(() => document.querySelector("#save-state").textContent.includes("저장됨"));
+    await page.reload();
+    assert.equal(await read(() => page.click("#save")), expected);
   },
 };
