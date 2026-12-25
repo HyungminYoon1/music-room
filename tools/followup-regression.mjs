@@ -71,4 +71,39 @@ export const checks = {
     assert.equal(await field.evaluate(el => !el.dispatchEvent(new KeyboardEvent("keydown",
       {bubbles:true,cancelable:true,key:"z",ctrlKey:true}))),false);
   },
+  async G02(page) {
+    const field = page.locator("#track-name"), edited = "입력 중 수정";
+    const guarded = () => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", {cancelable:true})));
+    if (!(await field.isVisible())) await page.locator(".track-settings summary").click();
+    await field.fill("첫 저장");
+    await field.press("Tab");
+    await page.locator("#save-state").filter({hasText:/저장됨/}).waitFor();
+    await field.fill(edited);
+    assert.ok(await guarded(), "pending field must be guarded");
+    assert.doesNotMatch(await page.locator("#save-state").innerText(), /저장됨/);
+    const downloads = [];
+    page.on("download", file => downloads.push(file));
+    await field.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown",
+      {bubbles:true, cancelable:true, key:"s", ctrlKey:true, isComposing:true})));
+    const ready = page.waitForEvent("download");
+    await field.press("Control+s");
+    const {readFile} = await import("node:fs/promises");
+    const model = JSON.parse(await readFile(await (await ready).path(), "utf8"));
+    assert.ok(model.tracks.some(t => t.name === edited));
+    assert.equal(downloads.length, 1);
+    await page.locator("#save-state").filter({hasText:/저장됨/}).waitFor();
+    assert.equal(await guarded(), false);
+    await page.reload();
+    if (!(await field.isVisible())) await page.locator(".track-settings summary").click();
+    assert.equal(await field.inputValue(), edited);
+    await field.fill("다음 수정");
+    const again = page.waitForEvent("download");
+    await field.press("Meta+s");
+    await again;
+    assert.equal(downloads.length, 2);
+    await field.fill("   ");
+    await field.press("Control+s");
+    assert.equal(await guarded(), true);
+    assert.equal(downloads.length, 2);
+  },
 };

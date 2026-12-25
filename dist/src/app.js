@@ -220,7 +220,7 @@ function render() {
     $(id).value = Math.min(p.bars, Math.max(1, Number($(id).value) || 1));
   }
   const t = track();
-  $("track-name").value = t.name;
+  if (!pendingName) $("track-name").value = t.name;
   $("instrument").value = t.instrument;
   $("volume").value = t.volume;
   $("pan").value = t.pan;
@@ -750,6 +750,7 @@ $("redo").onclick = () => {
 };
 // Coalesce title edits into a single history entry. Never commit a partial IME syllable.
 const titleInput = $("title");
+let pendingName = null;
 let titleTimer, composingTitle = false, titleOwner = null;
 function commitTitle() {
   clearTimeout(titleTimer);
@@ -794,7 +795,41 @@ document.addEventListener("visibilitychange", () => {
 field("tempo", (v) => setInitialTempo(p, Number(v)));
 field("meter", (v) => setInitialMeter(p, v.split("/").map(Number)));
 field("bars", (v) => (p.bars = Number(v)));
-field("track-name", (v) => (track().name = v));
+const nameInput = $("track-name");
+let composingName = false;
+nameInput.addEventListener("compositionstart", () => { composingName = true; });
+nameInput.addEventListener("compositionend", () => { composingName = false; });
+nameInput.addEventListener("input", () => {
+  pendingName = track();
+  $("save-state").textContent = "이름 편집 중…";
+});
+function commitName() {
+  const owner = pendingName;
+  if (!owner) return true;
+  if (composingName || !nameInput.value.trim() || owner !== track()) return false;
+  const value = nameInput.value;
+  pendingName = null;
+  if (owner.name === value) {
+    $("save-state").textContent = "이름 변경 없음";
+    return true;
+  }
+  return change(() => (owner.name = value));
+}
+nameInput.addEventListener("blur", () => {
+  if (!commitName()) {
+    pendingName = null;
+    nameInput.value = track().name;
+    $("save-state").textContent = "기존 이름 유지";
+  }
+});
+nameInput.addEventListener("keydown", event => {
+  if (event.isComposing || composingName || event.keyCode === 229 || event.altKey || event.shiftKey) return;
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (commitName()) $("save").click();
+  else $("save-state").textContent = "이름을 입력한 뒤 저장하세요.";
+});
 field("instrument", (v) => setTrackInstrument(track(), v));
 field("volume", (v) => (track().volume = Number(v)));
 field("pan", (v) => (track().pan = Number(v)));
@@ -1247,7 +1282,7 @@ window.addEventListener("blur", () => {
   endVelocity(true);
 });
 window.addEventListener("beforeunload", (e) => {
-  if (dirty || titleOwner) {
+  if (dirty || titleOwner || pendingName) {
     e.preventDefault();
     e.returnValue = "";
   }
