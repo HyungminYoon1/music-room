@@ -1006,7 +1006,10 @@ $("open-latest").onclick = () => {
   // The existing beforeunload handler guards edits made since the last save.
   location.reload();
 };
-function allowReplacement() {
+async function allowReplacement(generation) {
+  // Let storage updates queued by the native prompt reach this tab first.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  if (generation !== importGeneration) return false;
   let latest;
   try { latest = localStorage.getItem(KEY); }
   catch { return true; } // Editing remains available without device storage.
@@ -1020,6 +1023,8 @@ function allowReplacement() {
     ? "다른 탭에서 기록을 지웠습니다. 이 기기에 새로 저장할까요?"
     : "다른 탭에서 저장한 ‘" + title + "’을 교체할까요? 취소하면 최신 저장본을 유지합니다.";
   if (!confirm(question)) return false;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  if (generation !== importGeneration) return false;
   try {
     if (localStorage.getItem(KEY) !== latest) {
       status("확인 중 저장본이 다시 바뀌어 교체를 중단했습니다.");
@@ -1029,9 +1034,9 @@ function allowReplacement() {
     return true;
   } catch { return false; }
 }
-function replace(q) {
-  if (!allowReplacement()) return false;
-  importGeneration++;
+async function replace(q) {
+  const generation = ++importGeneration;
+  if (!await allowReplacement(generation) || generation !== importGeneration) return false;
   audio.stop();
   p = validate(q);
   trackId = p.tracks[0].id;
@@ -1072,7 +1077,7 @@ $("open").onchange = async () => {
     const raw = await f.text();
     if (token !== importGeneration) return;
     const q = parseProject(raw);
-    if (confirm("현재 곡을 불러온 파일로 바꿀까요?")) replace(q);
+    if (confirm("현재 곡을 불러온 파일로 바꿀까요?")) await replace(q);
   } catch (e) {
     if (token !== importGeneration) return;
     const reason = f.size > 2000000
@@ -1171,7 +1176,7 @@ $("midi-all").onclick = () => {
   pendingMidi.ids = new Set(pendingMidi.data.tracks.map((t) => t.id));
   renderMidiImport();
 };
-$("midi-confirm").onclick = () => {
+$("midi-confirm").onclick = async () => {
   if (!pendingMidi) return;
   if (pendingMidi.token !== importGeneration) {
     $("midi-dialog").close();
@@ -1186,7 +1191,7 @@ $("midi-confirm").onclick = () => {
       )
     )
       return;
-    if (!replace(q)) return;
+    if (!await replace(q)) return;
     $("midi-dialog").close();
     status(
       "MIDI를 가져왔습니다. 악기와 음표를 편집한 뒤 MIDI 또는 프로젝트로 저장하세요.",
@@ -1769,14 +1774,13 @@ function initializeControls() {
   for (const template of TEMPLATES) {
     const b = make("button");
     b.append(make("strong", template.name), make("small", template.detail));
-    b.onclick = () => {
+    b.onclick = async () => {
       if (
         confirm(
           "현재 곡을 이 편곡 예제로 바꿀까요? 필요한 곡은 프로젝트 파일로 저장해 두세요.",
         )
       ) {
-        replace(templateProject(template.id));
-        $("template-dialog").close();
+        if (await replace(templateProject(template.id))) $("template-dialog").close();
       }
     };
     $("template-list").append(b);
