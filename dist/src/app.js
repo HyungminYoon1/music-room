@@ -982,8 +982,13 @@ function download(data, type, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 }
+// Keep an invalid numeric draft available until the save handler validates it.
+$("save").addEventListener("pointerdown", event => {
+  if (tempoOwner || barsOwner) event.preventDefault();
+});
 $("save").onclick = () => {
-  if (!commitTempo() || !commitBars()) return;
+  if (!commitTempo()) { tempoInput.focus(); return; }
+  if (!commitBars()) { barsInput.focus(); return; }
   download(
     JSON.stringify(validate(p), null, 2),
     "application/json",
@@ -1322,7 +1327,7 @@ document.addEventListener("keydown", (e) => {
     paste();
   }
   if (e.code === "Space") {
-    if (e.target.closest("button,a")) return;
+    if (e.target.closest("button,a,summary")) return;
     e.preventDefault();
     $("play").click();
   }

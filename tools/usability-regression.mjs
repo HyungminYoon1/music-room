@@ -3,6 +3,43 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 export const checks = {
+  async K11(page) {
+    await page.fill("#title","저장 검사");
+    await page.press("#title","Tab");
+    const field=page.locator("#bars"),save=page.locator("#save");
+    const files=[];
+    page.on("download",file=>files.push(file));
+    await field.fill("80");
+    await save.click();
+    assert.equal(await field.inputValue(),"80","Keep the invalid input available for correction");
+    assert.ok(await field.evaluate(f=>document.activeElement===f));
+    await field.press("Control+s");
+    await field.fill("12");
+    const [file]=await Promise.all([page.waitForEvent("download"),save.click()]);
+    const doc=JSON.parse(await readFile(await file.path(),"utf8"));
+    assert.equal(doc.bars,12);
+    assert.equal(files.length,1);
+  },
+  async K14(page) {
+    await page.evaluate(()=>{
+      window.playRequests=0;
+      document.addEventListener("click",e=>{
+        if(e.target.closest("#play")){
+          window.playRequests++;
+          e.stopImmediatePropagation();
+        }
+      },true);
+    });
+    for(const header of await page.locator("summary:visible").all()){
+      const open=()=>header.evaluate(el=>el.closest("details").open);
+      const before=await open();
+      await header.press("Space");
+      assert.equal(await open(),!before);
+      await header.press("Enter");
+      assert.equal(await open(),before);
+    }
+    assert.equal(await page.evaluate(()=>window.playRequests),0);
+  },
   async J02(page) {
     await page.fill("#title", "수치 저장 확인");
     await page.locator("#title").press("Tab");
