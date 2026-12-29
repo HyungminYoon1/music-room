@@ -217,7 +217,7 @@ function render() {
       ? "곡 시작 박자. 이후의 박자 변화와 음표 위치는 유지됩니다."
       : "곡 전체 박자";
   $("bars").max = p.version === 2 ? 512 : 64;
-  $("bars").value = p.bars;
+  if (barsOwner !== p) $("bars").value = p.bars;
   $("timing-map").textContent =
     "시간 지도" +
     (p.version === 2
@@ -823,14 +823,35 @@ tempoInput.addEventListener("blur", () => {
   tempoInput.value = Number(p.tempo.toFixed(6));
   $("save-state").textContent = "입력 범위를 벗어나 기존 BPM을 유지했습니다.";
 });
-tempoInput.addEventListener("keydown", event => {
+const barsInput = $("bars");
+let barsOwner = null;
+barsInput.addEventListener("input", () => {
+  barsOwner = p;
+  $("save-state").textContent = "마디 수 편집 중…";
+});
+function commitBars() {
+  if (!barsOwner) return true;
+  const value = barsInput.valueAsNumber;
+  if (barsOwner !== p || !Number.isInteger(value) || !barsInput.validity.valid) {
+    $("save-state").textContent = "마디 수 범위를 확인하세요.";
+    return false;
+  }
+  barsOwner = null;
+  return change(() => (p.bars = value));
+}
+barsInput.addEventListener("blur", () => {
+  if (commitBars()) return;
+  barsOwner = null;
+  barsInput.value = p.bars;
+  $("save-state").textContent = "기존 마디 수를 유지했습니다.";
+});
+for (const field of [tempoInput, barsInput]) field.addEventListener("keydown", event => {
   if (event.isComposing || event.keyCode === 229 || event.altKey || event.shiftKey) return;
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
   event.preventDefault();
   if (!event.repeat) $("save").click();
 });
 field("meter", (v) => setInitialMeter(p, v.split("/").map(Number)));
-field("bars", (v) => (p.bars = Number(v)));
 const nameInput = $("track-name");
 let composingName = false;
 nameInput.addEventListener("compositionstart", () => { composingName = true; });
@@ -962,7 +983,7 @@ function download(data, type, name) {
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 }
 $("save").onclick = () => {
-  if (!commitTempo()) return;
+  if (!commitTempo() || !commitBars()) return;
   download(
     JSON.stringify(validate(p), null, 2),
     "application/json",
@@ -1308,6 +1329,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
+    commitBars();
     audio.stop();
     if (exporting) status("화면을 떠나 음원 내보내기를 취소했습니다.");
   }
@@ -1319,7 +1341,8 @@ window.addEventListener("blur", () => {
   endVelocity(true);
 });
 window.addEventListener("beforeunload", (e) => {
-  if (dirty || titleOwner || pendingName || tempoOwner) {
+  commitBars();
+  if (dirty || titleOwner || pendingName || tempoOwner || barsOwner) {
     e.preventDefault();
     e.returnValue = "";
   }

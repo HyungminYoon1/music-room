@@ -3,6 +3,30 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 export const checks = {
+  async J02(page) {
+    await page.fill("#title", "수치 저장 확인");
+    await page.locator("#title").press("Tab");
+    const field = page.locator("#bars");
+    const readValue = doc => doc.bars;
+    const files = [];
+    page.on("download", file => files.push(file));
+    await page.waitForFunction(() => document.querySelector("#save-state").textContent.includes("저장됨"));
+    await field.fill("9999");
+    assert.doesNotMatch(await page.innerText("#save-state"), /저장됨/);
+    await field.press("Control+s");
+    assert.equal(await field.inputValue(), "9999");
+    assert.ok(await page.evaluate(() => !dispatchEvent(new Event("beforeunload", {cancelable:true}))));
+    await field.fill("10");
+    await field.dispatchEvent("keydown", {key:"s",ctrlKey:true,isComposing:true});
+    for (const key of ["Control+s", "Meta+s"]) {
+      const [file] = await Promise.all([page.waitForEvent("download"), field.press(key)]);
+      assert.equal(readValue(JSON.parse(await readFile(await file.path(), "utf8"))), 10);
+    }
+    assert.equal(files.length, 2);
+    await page.waitForFunction(() => document.querySelector("#save-state").textContent.includes("저장됨"));
+    await page.reload();
+    assert.equal(Number(await field.inputValue()), 10);
+  },
   async H12(page) {
     const visible = () => page.evaluate(() => {
       const el = document.activeElement;
