@@ -1224,6 +1224,7 @@ $("timing-map").onclick = () => {
       return row;
     }),
   );
+  $("timing-map").focus({ preventScroll: true });
   $("timing-dialog").showModal();
 };
 document.querySelectorAll("[data-export]").forEach(
@@ -1598,6 +1599,7 @@ function openInstruments(add) {
     : track().name + " 트랙의 악기를 바꿉니다. 기존 음표는 유지됩니다.";
   $("audition-status").textContent = "";
   renderInstruments();
+  $(add ? "add-track" : "browse-instruments").focus({ preventScroll: true });
   $("instrument-dialog").showModal();
 }
 function renderInstruments() {
@@ -1760,7 +1762,10 @@ function initializeControls() {
     auditionGeneration++;
     audio.stop();
   });
-  $("templates").onclick = () => $("template-dialog").showModal();
+  $("templates").onclick = () => {
+    $("templates").focus({ preventScroll: true });
+    $("template-dialog").showModal();
+  };
   for (const template of TEMPLATES) {
     const b = make("button");
     b.append(make("strong", template.name), make("small", template.detail));
@@ -1778,6 +1783,7 @@ function initializeControls() {
   }
   $("add-chord").onclick = () => {
     updateChord();
+    $("add-chord").focus({ preventScroll: true });
     $("chord-dialog").showModal();
   };
   for (const id of [

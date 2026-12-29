@@ -3,6 +3,22 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 export const checks = {
+  async M05(page) {
+    const settings = page.locator("details.track-settings");
+    if (!await settings.evaluate(node => node.open)) await settings.locator("summary").click();
+    for (const id of ["templates","timing-map","add-track","browse-instruments","add-chord"]) {
+      const trigger = page.locator("#" + id);
+      await trigger.waitFor({state:"visible"});
+      // WebKit touch activation does not necessarily focus the tapped button.
+      await trigger.evaluate(button => { document.activeElement.blur(); button.click(); });
+      await page.locator("dialog[open]").waitFor({state:"visible"});
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({state:"detached"});
+      await page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      assert.equal(await page.evaluate(() => document.activeElement.id), id);
+    }
+  },
   async K11(page) {
     await page.fill("#title","저장 검사");
     await page.press("#title","Tab");
